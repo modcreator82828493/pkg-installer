@@ -30,7 +30,9 @@ jobs:
           git config user.name "ci"
           git checkout --orphan buildlog
           git rm -rf . -q || true
-          cp ../build.log build.log 2>/dev/null || cp "$GITHUB_WORKSPACE/build.log" build.log
+          cp build.log /tmp/build.log
+          git rm -rf . -q || true
+          cp /tmp/build.log build.log
           git add build.log
           git commit -qm "build log"
           git push -f origin buildlog
