@@ -1,0 +1,43 @@
+-- The C compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /__w/pkg-installer/pkg-installer/build
+[ 16%] Building C object CMakeFiles/pkginstaller.dir/src/main.c.obj
+/__w/pkg-installer/pkg-installer/src/main.c: In function 'scan_dir':
+/__w/pkg-installer/pkg-installer/src/main.c:190:13: warning: 'strncpy' output may be truncated copying 383 bytes from a string of length 383 [-Wstringop-truncation]
+  190 |             strncpy(entries[entry_count].path, full, sizeof(entries[0].path) - 1);
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/pkg-installer/pkg-installer/src/main.c: In function 'main':
+/__w/pkg-installer/pkg-installer/src/main.c:295:23: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 200 [-Wformat-truncation=]
+  295 |     snprintf(out, n, "%s", s);
+      |                       ^~
+In function 'filename_from_url',
+    inlined from 'download_url' at /__w/pkg-installer/pkg-installer/src/main.c:313:5,
+    inlined from 'main' at /__w/pkg-installer/pkg-installer/src/main.c:631:21:
+/__w/pkg-installer/pkg-installer/src/main.c:295:5: note: 'snprintf' output between 1 and 256 bytes into a destination of size 200
+  295 |     snprintf(out, n, "%s", s);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/pkg-installer/pkg-installer/src/main.c: In function 'main':
+/__w/pkg-installer/pkg-installer/src/main.c:372:48: warning: '%s' directive output may be truncated writing up to 31 bytes into a region of size between 30 and 93 [-Wformat-truncation=]
+  372 |                 snprintf(l2, sizeof(l2), "%s / %s", l1, t);
+      |                                                ^~       ~
+In function 'download_url',
+    inlined from 'main' at /__w/pkg-installer/pkg-installer/src/main.c:631:21:
+/__w/pkg-installer/pkg-installer/src/main.c:372:17: note: 'snprintf' output between 4 and 98 bytes into a destination of size 96
+  372 |                 snprintf(l2, sizeof(l2), "%s / %s", l1, t);
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 33%] Linking C executable pkginstaller
+[ 33%] Built target pkginstaller
+[ 50%] Converting to Sony ELF pkginstaller.velf
+[ 50%] Built target pkginstaller-velf
+[ 66%] Creating SELF pkginstaller.self
+[ 66%] Built target pkginstaller.self-self
+[ 83%] Generating param.sfo for pkginstaller.vpk
+[100%] Building vpk pkginstaller.vpk
+[100%] Built target pkginstaller.vpk-vpk
+exit=0
