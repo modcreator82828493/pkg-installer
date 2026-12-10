@@ -63,6 +63,8 @@ static const char *root_names[4] = {"ux0:", "uma0:", "imc0:", "xmc0:"};
 static struct { int dl; int roots[4]; int skip; } cfg = {0, {1, 1, 1, 1}, 1};
 #define DL_DIR (dl_dirs[cfg.dl])
 #define CFG_PATH "ux0:data/pkginstaller.cfg"
+#define DEFAULT_URL "http://zeus.dl.playstation.net/cdn/EP9000/PCSF00021_00/ohwddojAiGJfOyvcUFrwkRIpDgYCINWGbvModKrNehyaAnwvKRdjIFtXjZpqjKIO.pkg"
+static char link_url[512] = DEFAULT_URL;
 
 static void cfg_save(void) {
     sceIoMkdir("ux0:data", 0777);
@@ -70,6 +72,7 @@ static void cfg_save(void) {
     if (!f) return;
     fprintf(f, "%d %d %d %d %d %d\n", cfg.dl, cfg.roots[0], cfg.roots[1], cfg.roots[2],
             cfg.roots[3], cfg.skip);
+    fprintf(f, "%s\n", link_url);
     fclose(f);
 }
 
@@ -82,6 +85,12 @@ static void cfg_load(void) {
         cfg.dl = a[0];
         for (int i = 0; i < 4; i++) cfg.roots[i] = a[i + 1] ? 1 : 0;
         cfg.skip = a[5] ? 1 : 0;
+        char rest[16], line[512];
+        if (fgets(rest, sizeof(rest), f) && fgets(line, sizeof(line), f)) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+            if (n > 0) snprintf(link_url, sizeof(link_url), "%s", line);
+        }
     }
     fclose(f);
 }
@@ -252,52 +261,6 @@ static void delete_entry(int idx) {
     }
 }
 
-// ---------------------------------------------------------------- IME
-static int ime_get_text(const char *title, const char *initial, char *out, int outlen) {
-    static SceWChar16 input[SCE_IME_DIALOG_MAX_TEXT_LENGTH + 1];
-    static SceWChar16 init16[SCE_IME_DIALOG_MAX_TEXT_LENGTH + 1];
-    SceWChar16 title16[64];
-    memset(input, 0, sizeof(input));
-    memset(init16, 0, sizeof(init16));
-    memset(title16, 0, sizeof(title16));
-    for (int i = 0; title[i] && i < 63; i++) title16[i] = (SceWChar16)title[i];
-    for (int i = 0; initial[i] && i < 1000; i++) init16[i] = (SceWChar16)initial[i];
-
-    SceImeDialogParam p;
-    sceImeDialogParamInit(&p);
-    p.supportedLanguages = 0x0001FFFF;
-    p.languagesForced = 0;
-    p.type = 0;
-    p.option = 0;
-    p.textBoxMode = SCE_IME_DIALOG_TEXTBOX_MODE_WITH_CLEAR;
-    p.dialogMode = SCE_IME_DIALOG_DIALOG_MODE_WITH_CANCEL;
-    p.title = title16;
-    p.maxTextLength = 1000;
-    p.initialText = init16;
-    p.inputTextBuffer = input;
-
-    if (sceImeDialogInit(&p) < 0) return 0;
-    while (sceImeDialogGetStatus() != SCE_COMMON_DIALOG_STATUS_FINISHED) {
-        vita2d_start_drawing();
-        vita2d_clear_screen();
-        vita2d_draw_rectangle(0, 0, 960, 544, COL_BG);
-        vita2d_end_drawing();
-        vita2d_common_dialog_update();
-        vita2d_swap_buffers();
-    }
-    SceImeDialogResult res;
-    memset(&res, 0, sizeof(res));
-    sceImeDialogGetResult(&res);
-    int ok = (res.button == SCE_IME_DIALOG_BUTTON_ENTER);
-    if (ok) {
-        int i = 0;
-        for (; input[i] && i < outlen - 1; i++) out[i] = (input[i] < 128) ? (char)input[i] : '?';
-        out[i] = 0;
-    }
-    sceImeDialogTerm();
-    return ok && out[0];
-}
-
 // ---------------------------------------------------------------- network
 static int init_net(void) {
     sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
@@ -436,7 +399,7 @@ cleanup:
 }
 
 // ---------------------------------------------------------------- UI
-typedef enum { SCR_MAIN, SCR_LIST, SCR_SETTINGS, SCR_ABOUT } Screen;
+typedef enum { SCR_MAIN, SCR_LIST, SCR_SETTINGS, SCR_ABOUT, SCR_LINK, SCR_KB } Screen;
 
 static void draw_rows(const char *title, const char **labels, const char **values, int n, int sel,
                       const char *hint) {
@@ -528,13 +491,69 @@ static void draw_list(int menu_open, int menu_sel) {
 
 #define PRESSED(b) ((pad.buttons & (b)) && !(old_pad.buttons & (b)))
 
-#define DEFAULT_URL "http://zeus.dl.playstation.net/cdn/EP9000/PCSF00021_00/ohwddojAiGJfOyvcUFrwkRIpDgYCINWGbvModKrNehyaAnwvKRdjIFtXjZpqjKIO.pkg"
+static const char *kb_rows[5] = {"abcdefghijklmno", "pqrstuvwxyz-_.~", "ABCDEFGHIJKLMNO",
+                                 "PQRSTUVWXYZ:/?#", "0123456789=&%+@"};
 
-static void ask_download(void) {
-    char url[1024];
-    if (ime_get_text("Enter link to .pkg file", DEFAULT_URL, url, sizeof(url))) download_url(url);
-    memset(&pad, 0, sizeof(pad));
-    memset(&old_pad, 0, sizeof(old_pad));
+static void draw_wrapped(int x, int y, uint32_t col, float sc, const char *s, int per, int maxl) {
+    int n = (int)strlen(s);
+    char buf[128];
+    for (int l = 0; l < maxl && l * per <= n; l++) {
+        int c = n - l * per;
+        if (c > per) c = per;
+        if (c > 120) c = 120;
+        memcpy(buf, s + l * per, c);
+        buf[c] = 0;
+        text(x, y + l * 22, col, sc, buf);
+    }
+}
+
+static void draw_link(int sel) {
+    static const char *labels[3] = {"Start download", "Edit link", "Reset link to default"};
+    vita2d_start_drawing();
+    vita2d_clear_screen();
+    vita2d_draw_rectangle(0, 0, 960, 544, COL_BG);
+    draw_header("Download from link");
+    for (int i = 0; i < 3; i++) {
+        int y = 70 + i * 52;
+        if (i == sel) vita2d_draw_rectangle(0, y, 960, 50, COL_SEL);
+        vita2d_draw_rectangle(30, y + 50, 900, 1, COL_LINE);
+        text(40, y + 34, COL_TEXT, 1.2f, labels[i]);
+    }
+    vita2d_draw_rectangle(30, 250, 900, 190, COL_PANEL);
+    text(45, 278, COL_DIM, 0.95f, "Current link:");
+    draw_wrapped(45, 306, COL_TEXT, 0.9f, link_url, 75, 6);
+    char l[96];
+    snprintf(l, sizeof(l), "Saves to: %s", DL_DIR);
+    text(45, 460, COL_DIM, 0.95f, l);
+    vita2d_draw_rectangle(0, 494, 960, 50, COL_PANEL);
+    text(20, 516, msg_color, 0.95f, msg);
+    text(20, 538, COL_DIM, 0.8f, "CROSS: select   CIRCLE: back");
+    vita2d_end_drawing();
+    vita2d_swap_buffers();
+}
+
+static void draw_kb(int kr, int kc) {
+    char tmp[560];
+    snprintf(tmp, sizeof(tmp), "%s_", link_url);
+    vita2d_start_drawing();
+    vita2d_clear_screen();
+    vita2d_draw_rectangle(0, 0, 960, 544, COL_BG);
+    draw_header("Edit link");
+    vita2d_draw_rectangle(30, 64, 900, 124, COL_PANEL);
+    draw_wrapped(42, 88, COL_TEXT, 0.9f, tmp, 75, 5);
+    for (int r = 0; r < 5; r++) {
+        for (int c = 0; c < 15; c++) {
+            int x = 45 + c * 58, y = 205 + r * 50;
+            vita2d_draw_rectangle(x, y, 54, 44, (r == kr && c == kc) ? COL_SEL : COL_PANEL);
+            char b[2] = {kb_rows[r][c], 0};
+            text(x + 18, y + 31, COL_TEXT, 1.2f, b);
+        }
+    }
+    vita2d_draw_rectangle(0, 494, 960, 50, COL_PANEL);
+    text(20, 516, COL_DIM, 0.9f, "CROSS: type   SQUARE: delete   TRIANGLE: clear all");
+    text(20, 538, COL_DIM, 0.8f, "CIRCLE: done (saves the link)");
+    vita2d_end_drawing();
+    vita2d_swap_buffers();
 }
 
 int main(void) {
@@ -548,7 +567,7 @@ int main(void) {
     set_msg(COL_DIM, "Ready");
 
     Screen scr = SCR_MAIN;
-    int main_sel = 0, set_sel = 0;
+    int main_sel = 0, set_sel = 0, link_sel = 0, kr = 0, kc = 0;
     int menu_open = 0, menu_sel = 0;
     char v_main[4][96], v_set[8][96];
     const char *l_main[4] = {"Download from link", "PKG Files", "Settings", "About"};
@@ -567,7 +586,7 @@ int main(void) {
             if (PRESSED(SCE_CTRL_DOWN) && main_sel < 3) main_sel++;
             if (PRESSED(SCE_CTRL_CIRCLE)) break;
             if (PRESSED(SCE_CTRL_CROSS)) {
-                if (main_sel == 0) ask_download();
+                if (main_sel == 0) { scr = SCR_LINK; link_sel = 0; }
                 else if (main_sel == 1) scr = SCR_LIST;
                 else if (main_sel == 2) scr = SCR_SETTINGS;
                 else scr = SCR_ABOUT;
@@ -603,6 +622,38 @@ int main(void) {
             for (int i = 0; i < 7; i++) pv_set[i] = v_set[i];
             draw_rows("Settings", l_set, pv_set, 7, set_sel,
                       "CROSS / LEFT / RIGHT: change   CIRCLE: back");
+        } else if (scr == SCR_LINK) {
+            if (PRESSED(SCE_CTRL_UP) && link_sel > 0) link_sel--;
+            if (PRESSED(SCE_CTRL_DOWN) && link_sel < 2) link_sel++;
+            if (PRESSED(SCE_CTRL_CIRCLE)) scr = SCR_MAIN;
+            if (PRESSED(SCE_CTRL_CROSS)) {
+                if (link_sel == 0) {
+                    download_url(link_url);
+                    memset(&pad, 0, sizeof(pad));
+                    memset(&old_pad, 0, sizeof(old_pad));
+                } else if (link_sel == 1) {
+                    scr = SCR_KB;
+                } else {
+                    snprintf(link_url, sizeof(link_url), "%s", DEFAULT_URL);
+                    cfg_save();
+                    set_msg(COL_OK, "Link reset to default");
+                }
+            }
+            draw_link(link_sel);
+        } else if (scr == SCR_KB) {
+            int len = (int)strlen(link_url);
+            if (PRESSED(SCE_CTRL_LEFT)) kc = (kc + 14) % 15;
+            if (PRESSED(SCE_CTRL_RIGHT)) kc = (kc + 1) % 15;
+            if (PRESSED(SCE_CTRL_UP) && kr > 0) kr--;
+            if (PRESSED(SCE_CTRL_DOWN) && kr < 4) kr++;
+            if (PRESSED(SCE_CTRL_CROSS) && len < (int)sizeof(link_url) - 2) {
+                link_url[len] = kb_rows[kr][kc];
+                link_url[len + 1] = 0;
+            }
+            if (PRESSED(SCE_CTRL_SQUARE) && len > 0) link_url[len - 1] = 0;
+            if (PRESSED(SCE_CTRL_TRIANGLE)) link_url[0] = 0;
+            if (PRESSED(SCE_CTRL_CIRCLE)) { cfg_save(); scr = SCR_LINK; }
+            draw_kb(kr, kc);
         } else if (scr == SCR_ABOUT) {
             if (PRESSED(SCE_CTRL_CIRCLE) || PRESSED(SCE_CTRL_CROSS)) scr = SCR_MAIN;
             draw_about();
@@ -627,7 +678,7 @@ int main(void) {
                 if (sel >= scroll + ROWS) scroll = sel - ROWS + 1;
                 if (PRESSED(SCE_CTRL_TRIANGLE)) do_scan();
                 if (PRESSED(SCE_CTRL_CROSS) && entry_count > 0) { menu_open = 1; menu_sel = 0; }
-                if (PRESSED(SCE_CTRL_SQUARE)) ask_download();
+                if (PRESSED(SCE_CTRL_SQUARE)) { scr = SCR_LINK; link_sel = 0; }
             }
             draw_list(menu_open, menu_sel);
         }
