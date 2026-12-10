@@ -21,7 +21,7 @@ add_executable(${PROJECT_NAME} src/main.c)
 
 target_link_libraries(${PROJECT_NAME}
   vita2d
-  SceDisplay_stub SceAppMgr_stub SceSharedFb_stub SceAppUtil_stub SceGxm_stub SceSysmodule_stub SceCtrl_stub
+  SceDisplay_stub SceAppMgr_stub SceAppUtil_stub SceGxm_stub SceSysmodule_stub SceCtrl_stub
   SceCommonDialog_stub ScePgf_stub ScePvf_stub
   SceNet_stub SceNetCtl_stub SceHttp_stub
   freetype png jpeg z m c
