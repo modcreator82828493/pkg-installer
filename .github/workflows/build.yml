@@ -15,10 +15,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
+        id: build
+        continue-on-error: true
         run: |
-          mkdir build && cd build
-          cmake ..
-          make -j$(nproc)
+          mkdir -p build && cd build
+          (cmake .. && make 2>&1) > ../build.log 2>&1
+          echo "exit=$?" >> ../build.log
+          test -f pkginstaller.vpk
+      - name: Push build log
+        if: always()
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.email "ci@example.com"
+          git config user.name "ci"
+          git checkout --orphan buildlog
+          git rm -rf . -q || true
+          cp ../build.log build.log 2>/dev/null || cp "$GITHUB_WORKSPACE/build.log" build.log
+          git add build.log
+          git commit -qm "build log"
+          git push -f origin buildlog
+      - name: Fail if no VPK
+        if: steps.build.outcome == 'failure'
+        run: exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: PKG-Installer-VPK
