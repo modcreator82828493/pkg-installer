@@ -276,7 +276,6 @@ static int init_net(void) {
     int r = sceNetInit(&np);
     if (r < 0 && r != (int)0x80410110) return r; // already initialized is fine
     sceNetCtlInit();
-    sceSslInit(300 * 1024);
     r = sceHttpInit(40 * 1024);
     if (r < 0 && r != (int)0x80431100) return r;
     // Vita root certificates are old: do not verify the server certificate
