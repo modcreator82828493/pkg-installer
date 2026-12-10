@@ -528,9 +528,11 @@ static void draw_list(int menu_open, int menu_sel) {
 
 #define PRESSED(b) ((pad.buttons & (b)) && !(old_pad.buttons & (b)))
 
+#define DEFAULT_URL "http://zeus.dl.playstation.net/cdn/EP9000/PCSF00021_00/ohwddojAiGJfOyvcUFrwkRIpDgYCINWGbvModKrNehyaAnwvKRdjIFtXjZpqjKIO.pkg"
+
 static void ask_download(void) {
     char url[1024];
-    if (ime_get_text("Enter link to .pkg file", "http://", url, sizeof(url))) download_url(url);
+    if (ime_get_text("Enter link to .pkg file", DEFAULT_URL, url, sizeof(url))) download_url(url);
     memset(&pad, 0, sizeof(pad));
     memset(&old_pad, 0, sizeof(old_pad));
 }
